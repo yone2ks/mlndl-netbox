@@ -1,0 +1,258 @@
+ndl_version: '1.0'
+meta:
+  name: netbox-tokyo-dc
+  network_types:
+  - l1-physical
+  netbox:
+    sites:
+      tokyo-dc: Tokyo DC
+    source_refs:
+      acc-01:
+      - model: dcim.device
+        pk: 31
+      - model: dcim.device
+        pk: 32
+      acc-01-gigabitethernet1-0-1:
+      - model: dcim.interface
+        pk: 312
+      acc-01-gigabitethernet1-0-48:
+      - model: dcim.interface
+        pk: 313
+      acc-01-gigabitethernet2-0-1:
+      - model: dcim.interface
+        pk: 322
+      acc-01-gigabitethernet2-0-48:
+      - model: dcim.interface
+        pk: 323
+      acc-01-mgmt0-member1:
+      - model: dcim.interface
+        pk: 311
+      acc-01-mgmt0-member2:
+      - model: dcim.interface
+        pk: 321
+      ap-northeast:
+      - model: dcim.region
+        pk: 1
+      ap-northeast-tokyo-dc:
+      - model: circuits.circuittermination
+        pk: 6
+      lag-acc-01-port-channel1:
+      - model: dcim.interface
+        pk: 314
+      lag-leaf1-port-channel1:
+      - model: dcim.interface
+        pk: 202
+      leaf1:
+      - model: dcim.device
+        pk: 20
+      leaf1-ethernet1:
+      - model: dcim.interface
+        pk: 203
+      leaf1-ethernet10:
+      - model: dcim.interface
+        pk: 205
+      leaf1-ethernet2:
+      - model: dcim.interface
+        pk: 204
+      leaf1-ethernet49:
+      - model: dcim.interface
+        pk: 201
+      leaf2:
+      - model: dcim.device
+        pk: 21
+      leaf2-ethernet49:
+      - model: dcim.interface
+        pk: 211
+      leaf2-ethernet51:
+      - model: dcim.interface
+        pk: 213
+      link-acc-01-leaf1:
+      - model: dcim.cable
+        pk: 7
+      link-acc-01-leaf1-2:
+      - model: dcim.cable
+        pk: 8
+      link-ap-northeast-leaf2:
+      - model: circuits.circuit
+        pk: 3
+      - model: dcim.cable
+        pk: 10
+      link-leaf1-spine1:
+      - model: dcim.cable
+        pk: 1
+      link-leaf2-spine1:
+      - model: dcim.cable
+        pk: 2
+      - model: dcim.cable
+        pk: 3
+      link-spine1-transit-x:
+      - model: circuits.circuit
+        pk: 1
+      - model: dcim.cable
+        pk: 4
+      spine1:
+      - model: dcim.device
+        pk: 10
+      spine1-ethernet1:
+      - model: dcim.interface
+        pk: 101
+      spine1-ethernet2:
+      - model: dcim.interface
+        pk: 102
+      spine1-ethernet47:
+      - model: dcim.interface
+        pk: 104
+      spine1-ethernet48:
+      - model: dcim.interface
+        pk: 103
+      spine1-management1:
+      - model: dcim.interface
+        pk: 106
+      transit-x:
+      - model: circuits.providernetwork
+        pk: 1
+      transit-x-tokyo-dc:
+      - model: circuits.circuittermination
+        pk: 2
+layer1:
+  nodes:
+  - id: acc-01
+    name: acc-01
+    implementation: physical
+    role: access
+    device_type: cisco-iosxe
+    labels:
+      site: tokyo-dc
+  - id: ap-northeast
+    name: AP Northeast
+    role: provider-network
+  - id: leaf1
+    name: leaf1
+    implementation: physical
+    role: leaf
+    device_type: arista-eos
+    labels:
+      site: tokyo-dc
+  - id: leaf2
+    name: leaf2
+    implementation: physical
+    role: leaf
+    device_type: arista-eos
+    labels:
+      site: tokyo-dc
+  - id: spine1
+    name: spine1
+    implementation: physical
+    role: spine
+    device_type: arista-eos
+    labels:
+      site: tokyo-dc
+      tenant: acme
+  - id: transit-x
+    name: Transit-X
+    role: provider-network
+  interfaces:
+  - id: acc-01-gigabitethernet1-0-1
+    node: acc-01
+    name: GigabitEthernet1/0/1
+  - id: acc-01-gigabitethernet1-0-48
+    node: acc-01
+    name: GigabitEthernet1/0/48
+  - id: acc-01-gigabitethernet2-0-1
+    node: acc-01
+    name: GigabitEthernet2/0/1
+  - id: acc-01-gigabitethernet2-0-48
+    node: acc-01
+    name: GigabitEthernet2/0/48
+  - id: acc-01-mgmt0-member1
+    node: acc-01
+    name: mgmt0-member1
+  - id: acc-01-mgmt0-member2
+    node: acc-01
+    name: mgmt0-member2
+  - id: ap-northeast-tokyo-dc
+    node: ap-northeast
+    name: tokyo-dc
+  - id: leaf1-ethernet1
+    node: leaf1
+    name: Ethernet1
+  - id: leaf1-ethernet10
+    node: leaf1
+    name: Ethernet10
+  - id: leaf1-ethernet2
+    node: leaf1
+    name: Ethernet2
+  - id: leaf1-ethernet49
+    node: leaf1
+    name: Ethernet49
+  - id: leaf2-ethernet49
+    node: leaf2
+    name: Ethernet49
+  - id: leaf2-ethernet51
+    node: leaf2
+    name: Ethernet51
+  - id: spine1-ethernet1
+    node: spine1
+    name: Ethernet1
+  - id: spine1-ethernet2
+    node: spine1
+    name: Ethernet2
+  - id: spine1-ethernet47
+    node: spine1
+    name: Ethernet47
+  - id: spine1-ethernet48
+    node: spine1
+    name: Ethernet48
+  - id: spine1-management1
+    node: spine1
+    name: Management1
+  - id: transit-x-tokyo-dc
+    node: transit-x
+    name: tokyo-dc
+  links:
+  - id: link-acc-01-leaf1
+    endpoints:
+    - acc-01-gigabitethernet1-0-1
+    - leaf1-ethernet1
+    link_speed: 10G
+  - id: link-acc-01-leaf1-2
+    endpoints:
+    - acc-01-gigabitethernet2-0-1
+    - leaf1-ethernet2
+    link_speed: 10G
+  - id: link-ap-northeast-leaf2
+    endpoints:
+    - ap-northeast-tokyo-dc
+    - leaf2-ethernet51
+    link_speed: 10G
+    description: circuit CL-7 (Cloud-C, commit 500M)
+  - id: link-leaf1-spine1
+    endpoints:
+    - leaf1-ethernet49
+    - spine1-ethernet1
+    link_speed: 100G
+  - id: link-leaf2-spine1
+    endpoints:
+    - leaf2-ethernet49
+    - spine1-ethernet2
+    link_speed: 40G
+    description: via pp-a1:1 -> pp-b1:1
+  - id: link-spine1-transit-x
+    endpoints:
+    - spine1-ethernet48
+    - transit-x-tokyo-dc
+    link_speed: 10G
+    description: circuit INET-001 (ISP-A, commit 1G)
+  lags:
+  - id: lag-acc-01-port-channel1
+    node: acc-01
+    name: Port-channel1
+    members:
+    - acc-01-gigabitethernet1-0-1
+    - acc-01-gigabitethernet2-0-1
+  - id: lag-leaf1-port-channel1
+    node: leaf1
+    name: Port-Channel1
+    members:
+    - leaf1-ethernet1
+    - leaf1-ethernet2

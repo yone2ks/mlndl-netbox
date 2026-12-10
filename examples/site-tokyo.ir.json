@@ -1,0 +1,94 @@
+{
+  "schema": "mlndl-netbox-ir/1",
+  "netbox_version": "4.7.6",
+  "sites": [
+    {"id": 1, "name": "Tokyo DC", "slug": "tokyo-dc"},
+    {"id": 2, "name": "Osaka DC", "slug": "osaka-dc"}
+  ],
+  "regions": [
+    {"id": 1, "name": "AP Northeast", "slug": "ap-northeast"}
+  ],
+  "tenants": [
+    {"id": 1, "name": "ACME", "slug": "acme"}
+  ],
+  "device_roles": [
+    {"id": 1, "name": "Spine", "slug": "spine"},
+    {"id": 2, "name": "Leaf", "slug": "leaf"},
+    {"id": 3, "name": "Access", "slug": "access"},
+    {"id": 4, "name": "Edge", "slug": "border"}
+  ],
+  "platforms": [
+    {"id": 1, "name": "Arista EOS", "slug": "arista-eos"},
+    {"id": 2, "name": "Cisco IOS-XE", "slug": "cisco-iosxe"}
+  ],
+  "device_types": [
+    {"id": 1, "name": "DCS-7050SX3", "slug": "dcs-7050sx3"},
+    {"id": 2, "name": "C9300-48T", "slug": "c9300-48t"}
+  ],
+  "virtual_chassis": [
+    {"id": 1, "name": "acc-01", "master": 31}
+  ],
+  "devices": [
+    {"id": 10, "name": "spine1", "role": 1, "site": 1, "tenant": 1, "platform": 1, "device_type": 1},
+    {"id": 20, "name": "leaf1", "role": 2, "site": 1, "platform": 1, "device_type": 1},
+    {"id": 21, "name": "leaf2", "role": 2, "site": 1, "platform": 1, "device_type": 1},
+    {"id": 31, "name": "acc-01-sw1", "role": 3, "site": 1, "platform": 2, "device_type": 2, "virtual_chassis": 1, "vc_position": 1},
+    {"id": 32, "name": "acc-01-sw2", "role": 3, "site": 1, "platform": 2, "device_type": 2, "virtual_chassis": 1, "vc_position": 2},
+    {"id": 40, "name": "edge1", "role": 4, "site": 2, "platform": 1, "device_type": 1}
+  ],
+  "interfaces": [
+    {"id": 101, "device": 10, "name": "Ethernet1", "type": "100gbase-x-qsfp28", "speed": 100000000, "cable": 1},
+    {"id": 102, "device": 10, "name": "Ethernet2", "type": "100gbase-x-qsfp28", "speed": 100000000, "cable": 2},
+    {"id": 103, "device": 10, "name": "Ethernet48", "type": "10gbase-x-sfpp", "cable": 4},
+    {"id": 104, "device": 10, "name": "Ethernet47", "type": "10gbase-x-sfpp", "speed": 10000000, "cable": 5},
+    {"id": 105, "device": 10, "name": "Loopback0", "type": "virtual"},
+    {"id": 106, "device": 10, "name": "Management1", "type": "1000base-t", "speed": 1000000, "mgmt_only": true},
+    {"id": 201, "device": 20, "name": "Ethernet49", "type": "100gbase-x-qsfp28", "speed": 100000000, "cable": 1},
+    {"id": 202, "device": 20, "name": "Port-Channel1", "type": "lag"},
+    {"id": 203, "device": 20, "name": "Ethernet1", "type": "10gbase-x-sfpp", "speed": 10000000, "lag": 202, "cable": 7},
+    {"id": 204, "device": 20, "name": "Ethernet2", "type": "10gbase-x-sfpp", "speed": 10000000, "lag": 202, "cable": 8},
+    {"id": 205, "device": 20, "name": "Ethernet10", "type": "10gbase-x-sfpp", "mark_connected": true},
+    {"id": 211, "device": 21, "name": "Ethernet49", "type": "40gbase-x-qsfpp", "speed": 40000000, "cable": 3},
+    {"id": 212, "device": 21, "name": "br0", "type": "bridge"},
+    {"id": 213, "device": 21, "name": "Ethernet51", "type": "10gbase-x-sfpp", "speed": 10000000, "cable": 10},
+    {"id": 311, "device": 31, "name": "mgmt0", "type": "1000base-t", "mgmt_only": true},
+    {"id": 312, "device": 31, "name": "GigabitEthernet1/0/1", "type": "10gbase-x-sfpp", "speed": 10000000, "lag": 314, "cable": 7},
+    {"id": 313, "device": 31, "name": "GigabitEthernet1/0/48", "type": "1000base-t", "speed": 1000000, "cable": 9},
+    {"id": 314, "device": 31, "name": "Port-channel1", "type": "lag"},
+    {"id": 321, "device": 32, "name": "mgmt0", "type": "1000base-t", "mgmt_only": true},
+    {"id": 322, "device": 32, "name": "GigabitEthernet2/0/1", "type": "10gbase-x-sfpp", "speed": 10000000, "lag": 314, "cable": 8},
+    {"id": 323, "device": 32, "name": "GigabitEthernet2/0/48", "type": "1000base-t", "speed": 1000000, "cable": 9},
+    {"id": 401, "device": 40, "name": "Ethernet1", "type": "10gbase-x-sfpp", "speed": 10000000, "cable": 6}
+  ],
+  "cable_paths": [
+    {"origin": 101, "destinations": [{"model": "dcim.interface", "pk": 201}], "cables": [1]},
+    {"origin": 201, "destinations": [{"model": "dcim.interface", "pk": 101}], "cables": [1]},
+    {"origin": 102, "destinations": [{"model": "dcim.interface", "pk": 211}], "cables": [2, 3], "via": ["pp-a1:1", "pp-b1:1"]},
+    {"origin": 211, "destinations": [{"model": "dcim.interface", "pk": 102}], "cables": [3, 2], "via": ["pp-b1:1", "pp-a1:1"]},
+    {"origin": 103, "destinations": [{"model": "circuits.providernetwork", "pk": 1}], "cables": [4], "circuit_terminations": [1, 2]},
+    {"origin": 104, "destinations": [{"model": "dcim.interface", "pk": 401}], "cables": [5, 6], "circuit_terminations": [3, 4]},
+    {"origin": 203, "destinations": [{"model": "dcim.interface", "pk": 312}], "cables": [7]},
+    {"origin": 312, "destinations": [{"model": "dcim.interface", "pk": 203}], "cables": [7]},
+    {"origin": 204, "destinations": [{"model": "dcim.interface", "pk": 322}], "cables": [8]},
+    {"origin": 322, "destinations": [{"model": "dcim.interface", "pk": 204}], "cables": [8]},
+    {"origin": 313, "destinations": [{"model": "dcim.interface", "pk": 323}], "cables": [9]},
+    {"origin": 323, "destinations": [{"model": "dcim.interface", "pk": 313}], "cables": [9]},
+    {"origin": 213, "destinations": [{"model": "circuits.circuittermination", "pk": 6}], "complete": false, "cables": [10], "circuit_terminations": [5, 6]}
+  ],
+  "circuits": [
+    {"id": 1, "cid": "INET-001", "provider": "ISP-A", "commit_rate": 1000000},
+    {"id": 2, "cid": "WAN-100", "provider": "Carrier-B"},
+    {"id": 3, "cid": "CL-7", "provider": "Cloud-C", "commit_rate": 500000}
+  ],
+  "circuit_terminations": [
+    {"id": 1, "circuit": 1, "term_side": "A", "termination_type": "dcim.site", "termination_id": 1, "port_speed": 10000000},
+    {"id": 2, "circuit": 1, "term_side": "Z", "termination_type": "circuits.providernetwork", "termination_id": 1},
+    {"id": 3, "circuit": 2, "term_side": "A", "termination_type": "dcim.site", "termination_id": 1},
+    {"id": 4, "circuit": 2, "term_side": "Z", "termination_type": "dcim.site", "termination_id": 2},
+    {"id": 5, "circuit": 3, "term_side": "A", "termination_type": "dcim.site", "termination_id": 1},
+    {"id": 6, "circuit": 3, "term_side": "Z", "termination_type": "dcim.region", "termination_id": 1}
+  ],
+  "provider_networks": [
+    {"id": 1, "name": "Transit-X"}
+  ]
+}

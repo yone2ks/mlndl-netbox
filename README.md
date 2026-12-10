@@ -1,0 +1,103 @@
+# mlndl-netbox
+
+NetBox のデータから [MLNDL](https://github.com/yone2ks/mlndl) のトポロジー (YAML) を作るアダプター。
+NetBox → MLNDL の片方向で、NetBox には書き戻さない。
+
+契約は mlndl の [ADR-0031](https://github.com/yone2ks/mlndl/blob/main/docs/decisions/0031-netbox-adapter-contract.md)、
+NetBox のモデルを MLNDL の何に写すかは [ADR-0032](https://github.com/yone2ks/mlndl/blob/main/docs/decisions/0032-netbox-mapping.md) (informative)。
+
+## 状態
+
+**実装 1 (L1)**。Device・Site・Interface・Cable (パッチパネルを越えた経路)・LAG・Virtual Chassis・Circuit を写す。
+
+- まだ写さない: VLAN・IF の mode・サブ IF・SVI・IP・VRF・FHRP・トンネル・L2VPN・VM (実装 2)、制御プレーン (実装 3。プラグインは読まない)
+- `type: virtual` の IF は、実装 2 までは `out_of_scope` の `interface.layer3-pending` として件数だけを報告する
+- 取り出し (`extract`) は、まだ NetBox 4.7 の実物で試していない。とくに trace の応答の形は ADR-0032 の「未確認のまま残るもの」に当たる。変換 (`build`) は IR の見本で試験している
+
+## 使い方
+
+```bash
+pip install -e ".[dev]"
+```
+
+NetBox から IR (中間表現の JSON) を取り出す。トークンは環境変数から読む。
+
+```bash
+export NETBOX_TOKEN=...
+mlndl-netbox extract --url https://netbox.example.com --config adapter.yaml -o ir.json
+```
+
+IR と補足と設定から MLNDL の YAML と報告を作る。
+
+```bash
+mlndl-netbox build ir.json --config adapter.yaml --supplement extra.yaml -o topology.yaml --report report.yaml
+```
+
+- 終了コード: `fatal` があれば 1 (YAML は書かない)。設定の `fail_on` に書いた語が 1 件でもあれば 1。それ以外は 0
+- 報告は 5 語 (`fatal` / `dropped` / `out_of_scope` / `transformed` / `inferred`)。`out_of_scope` と `inferred` は件数だけを `summary` に出す。コードの一覧は [docs/report-codes.md](docs/report-codes.md)
+- IR の形は [docs/ir.md](docs/ir.md)
+
+見本: [examples/site-tokyo.ir.json](examples/site-tokyo.ir.json) → [site-tokyo.yaml](examples/site-tokyo.yaml)・[site-tokyo.report.yaml](examples/site-tokyo.report.yaml)
+
+```bash
+mlndl-netbox build examples/site-tokyo.ir.json --config examples/site-tokyo.config.yaml
+```
+
+Python から:
+
+```python
+from mlndl_netbox import AdapterConfig, NetBoxIR, dump_topology, transform
+
+topology, report = transform(NetBoxIR.model_validate_json(text), None, AdapterConfig())
+if topology is not None:
+    print(dump_topology(topology))
+```
+
+## 設定 (`adapter.yaml`)
+
+```yaml
+scope:                      # どれかに当たる機器を範囲に入れる (OR)。どれも書かなければ全部
+  sites: [tokyo-dc]         # Site の slug
+  tags: [mlndl]             # タグの slug
+  tenants: [acme]           # Tenant の slug
+  devices: [core1]          # Device の name
+custom_fields:              # カスタムフィールドの名前は利用者が決める (ADR-0031 D8)
+  skip: mlndl_skip          # 真なら写さない
+  device_type: mlndl_device_type   # device_type の上書き
+skip_tag: mlndl-skip        # このタグの付いた機器と IF は写さない
+fail_on: [fatal]            # 終了コードを 1 にする語
+report_show: [fatal, dropped, transformed]   # 報告に 1 件ずつ並べる語
+meta:
+  name: dc1
+```
+
+## 補足 YAML
+
+NetBox のコアにない情報 (Ethernet Segment・VTEP・vSwitch など) を与える (ADR-0031 D7)。
+
+```yaml
+supplement_version: "mlndl-netbox-supplement/1"
+layer1:                     # mlndl と同じ区画名。エントリの id ごとに丸ごと置き換えるか、足す
+  ethernet_segments:
+    - {id: es-server1, members: [{lag: lag-leaf1-bond1}, {lag: lag-leaf2-bond1}]}
+netbox:
+  vc_unfold: ["dc1-mlag-pair"]   # 畳まない VC (MLAG のペアを VC に入れている現場)
+```
+
+`netbox.svi_bindings` と `netbox.subinterface_vlan_ids` は読めるが、使うのは実装 2 から。
+
+## 実装で決めたこと (ADR-0032 に書いていない細部)
+
+- **id**: 機器は Device (VC なら VirtualChassis) の名前、L1 IF は `<機器の id>-<IF の名前>`、LAG は `lag-<機器の id>-<LAG の名前>`、L1 リンクは `link-<両端の機器の id を辞書順に>`。正規化は ADR-0002 D6 の 4 に加えて、英小文字と数字以外の並びを `-` にする (`GigabitEthernet1/0/1` → `gigabitethernet1-0-1`)。重なれば、機器は (モデル, PK) の順、ほかは PK の順に `-2`・`-3` …
+- **事業者網の箱のポート**: `name` は相手の拠点の `labels.site` (ADR-0017 の書き方)。同じ箱に同じ拠点から 2 本目があれば `<site>-2`。id は `<箱の id>-<name>`
+- **リンクの description**: `via <盤>:<ポート> -> ...` と `circuit <cid> (<事業者>, commit <帯域>)` を `; ` でつなぐ。書式はアダプターが決め、下流は読み取らない (ADR-0017 D4)
+- **source_refs**: 畳んだ VC は ADR-0031 D6 の例どおりメンバーの Device だけを並べる。L1 リンクは通ったケーブルと回線、箱は Provider Network (か Region など)、箱のポートは向こう側の CircuitTermination
+- **REST**: ADR-0031 D2 は pynetbox を例に挙げているが、依存を増やさないため標準ライブラリで REST を読む。ページングは `next` をたどる。v2 トークン (`nbt_` で始まる) は `Bearer`、それ以外は `Token`
+
+## 開発
+
+```bash
+python -m pytest
+```
+
+mlndl はまだ PyPI にないので GitHub から入る。手元の mlndl を使うなら `pip install -e ../mlndl` を先に入れる。

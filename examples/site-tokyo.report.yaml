@@ -1,0 +1,89 @@
+schema: mlndl-netbox-report/1
+summary:
+  fatal: 0
+  dropped: 3
+  out_of_scope: 6
+  transformed: 7
+  inferred: 0
+items:
+- severity: dropped
+  code: interface.bridge
+  source:
+    model: dcim.interface
+    pk: 212
+  message: IF 'br0' は bridge です。bridge か vSwitch のどちらかを決められないので、補足で書いてください (ADR-0032 D1)
+- severity: dropped
+  code: link.mark-connected
+  source:
+    model: dcim.interface
+    pk: 205
+  message: 'IF ''Ethernet10'' はケーブルなしで接続済みの印 (mark_connected) です。相手が分からないので L1 リンクを作りません (ADR-0032 D2 #15)'
+- severity: dropped
+  code: link.peer-out-of-scope
+  source:
+    model: dcim.interface
+    pk: 104
+  message: IF 'Ethernet47' の相手の機器は範囲の外です。L1 リンクを作りません (ADR-0031 D3)
+- severity: transformed
+  code: circuit.non-provider-box
+  source:
+    model: dcim.region
+    pk: 1
+  target:
+    entity: layer1.nodes
+    id: ap-northeast
+  message: '回線の終端が dcim.region の ''AP Northeast'' です。事業者網そのものではありませんが、相手の設備のまとまりとして箱 (role: provider-network) にしました (ADR-0032 D2 #37)'
+- severity: transformed
+  code: id.suffixed
+  source:
+    model: dcim.cable
+    pk: 8
+  target:
+    entity: layer1.links
+    id: link-acc-01-leaf1-2
+  message: acc-01 と leaf1 の間のリンク から作った id 'link-acc-01-leaf1' がほかの id と重なったので 'link-acc-01-leaf1-2' にしました (ADR-0002 D6 の 3)
+- severity: transformed
+  code: link.speed-from-port-speed
+  source:
+    model: circuits.circuittermination
+    pk: 1
+  target:
+    entity: layer1.links
+    id: link-spine1-transit-x
+  message: IF 'Ethernet48' に速度がないので、回線の終端の port_speed (10G) を使いました (ADR-0032 D10)
+- severity: transformed
+  code: link.speed-mismatch
+  source:
+    model: dcim.interface
+    pk: 102
+  target:
+    entity: layer1.links
+    id: link-leaf2-spine1
+  message: 両端の速度が食い違います (100G / 40G)。小さいほうを書きました (ADR-0032 D10)
+- severity: transformed
+  code: vc.collapsed
+  source:
+    model: dcim.virtualchassis
+    pk: 1
+  target:
+    entity: layer1.nodes
+    id: acc-01
+  message: VC 'acc-01' のメンバー 2 台を 1 台の機器に畳みました。site・role・device_type は master 'acc-01-sw1' から取ります
+- severity: transformed
+  code: vc.member-rename
+  source:
+    model: dcim.interface
+    pk: 311
+  target:
+    entity: layer1.interfaces
+    id: acc-01-mgmt0-member1
+  message: VC を畳んだので、メンバーどうしで同じ名前の IF 'mgmt0' を 'mgmt0-member1' にしました (ADR-0032 D5)
+- severity: transformed
+  code: vc.member-rename
+  source:
+    model: dcim.interface
+    pk: 321
+  target:
+    entity: layer1.interfaces
+    id: acc-01-mgmt0-member2
+  message: VC を畳んだので、メンバーどうしで同じ名前の IF 'mgmt0' を 'mgmt0-member2' にしました (ADR-0032 D5)

@@ -1,0 +1,5 @@
+# examples/site-tokyo.ir.json を変換するときの設定
+scope:
+  sites: [tokyo-dc]
+meta:
+  name: netbox-tokyo-dc
