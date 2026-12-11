@@ -82,6 +82,7 @@ class _Transformer:
         self.devices = {d.id: d for d in ir.devices}
         self.interfaces = {i.id: i for i in ir.interfaces}
         self.paths: dict[int, CablePath] = {p.origin: p for p in ir.cable_paths}
+        self.devices_with_interfaces = {i.device for i in ir.interfaces}
         self.circuits = {c.id: c for c in ir.circuits}
         self.terminations = {t.id: t for t in ir.circuit_terminations}
         self.provider_networks = {p.id: p for p in ir.provider_networks}
@@ -99,13 +100,16 @@ class _Transformer:
         self.boxes: dict[tuple[str, int], _Box] = {}
         self.box_ports: list[dict] = []
         self.stack_pairs: dict[tuple[int, int], CablePath] = {}
+        self.supplied_names: dict[int, str] = {}  # 補足の netbox.device_names で名前を与えた Device の PK → 名前
 
     # ── 全体の流れ ─────────────────────────────────────────────
 
     def run(self) -> MLNDLTopology | None:
         if not self._check_version():
             return None
-        in_scope = self._select_devices()
+        in_scope = self._apply_device_names(self._select_devices())
+        if self.report.has_fatal:
+            return None
         nodes = self._build_nodes(in_scope)
         if self.report.has_fatal:
             return None
@@ -148,12 +152,72 @@ class _Transformer:
                 self.report.add("out_of_scope", "scope.skipped",
                                 f"機器 {dev.name!r} に写さない印が付いています", source=("dcim.device", dev.id))
                 continue
+            if self._is_patch_panel(dev):
+                self.report.add("out_of_scope", "device.patch-panel",
+                                f"機器 {dev.name!r} は IF がなく前面 / 背面のポートだけを持つので、盤とみなして書きません。"
+                                f"盤はケーブルの経路として畳み、リンクの description に残します (ADR-0005 D3-2)",
+                                source=("dcim.device", dev.id))
+                continue
             if not scope.empty and not self._matches(dev):
                 self.report.add("out_of_scope", "scope.excluded",
                                 f"機器 {dev.name!r} は範囲の選び方に当たりません", source=("dcim.device", dev.id))
                 continue
             selected.append(dev)
         return selected
+
+    # ── 補足で与える機器の名前 (ADR-0031 D7 の device_names) ────────
+
+    def _apply_device_names(self, selected: list[Device]) -> list[Device]:
+        """名前のない Device に補足の名前を当てる。NetBox の名前は上書きしない"""
+        entries = self.sup.netbox.device_names
+        if not entries:
+            return selected
+        in_scope = {d.id for d in selected}
+        unfold = set(self.sup.netbox.vc_unfold)
+        for entry in entries:
+            pk, name = entry.target.pk, entry.name
+            source = ("dcim.device", pk)
+            dev = self.devices.get(pk)
+            if dev is None:
+                unnamed = sorted(d.id for d in self.ir.devices if not d.name)
+                hint = f"名前のない機器の PK: {unnamed}" if unnamed else "IR に名前のない機器はありません"
+                self.report.add("fatal", "supplement.unknown-target",
+                                f"netbox.device_names の target (dcim.device {pk}) が IR にありません。{hint}",
+                                source=source)
+                continue
+            if dev.name:
+                self.report.add("fatal", "device.named-in-netbox",
+                                f"Device {pk} には NetBox の名前 {dev.name!r} があるので、補足の名前 {name!r} は使えません。"
+                                f"device_names は名前のない機器のためのものです。id を変えたいときは NetBox の名前を直してください",
+                                source=source)
+                continue
+            if pk not in in_scope:
+                self.report.add("dropped", "supplement.target-out-of-scope",
+                                f"補足の名前 {name!r} を与えた Device {pk} は範囲の外か写さない印が付いているので、使いませんでした",
+                                source=source)
+                continue
+            vc = self.vcs.get(dev.virtual_chassis) if dev.virtual_chassis else None
+            if vc and vc.name not in unfold:
+                self.report.add("dropped", "supplement.target-folded",
+                                f"Device {pk} は VC {vc.name!r} のメンバーで、VC の名前の 1 台に畳むので、補足の名前 {name!r} は使いませんでした。"
+                                f"メンバーを別の機器にするなら netbox.vc_unfold に {vc.name!r} を書いてください (ADR-0032 D5)",
+                                source=source)
+                continue
+            self.supplied_names[pk] = name
+        if not self.supplied_names:
+            return selected
+        named = []
+        for dev in selected:
+            if dev.id in self.supplied_names:
+                dev = dev.model_copy(update={"name": self.supplied_names[dev.id]})
+                self.devices[dev.id] = dev
+            named.append(dev)
+        return named
+
+    def _is_patch_panel(self, dev: Device) -> bool:
+        """IF を 1 つも持たず、前面 / 背面のポートを持つ機器。名前や role では決めない"""
+        has_ports = dev.front_port_count > 0 or dev.rear_port_count > 0
+        return has_ports and dev.id not in self.devices_with_interfaces
 
     def _matches(self, dev: Device) -> bool:
         scope = self.config.scope
@@ -192,14 +256,33 @@ class _Transformer:
             candidates.append(("dcim.virtualchassis", vc_id, self.vcs[vc_id].name, members))
         candidates.sort(key=lambda c: (c[0], c[1]))
 
+        # 補足の名前から作る id は、NetBox の名前から作る id と重なったら止める (黙って -N を付けない)
+        netbox_bases: dict[str, int] = {}
+        for model, pk, name, _ in candidates:
+            if name and not (model == "dcim.device" and pk in self.supplied_names):
+                netbox_bases.setdefault(ids.normalize(name), pk)
+        supplied_bases: dict[str, int] = {}
+
         nodes: list[_Node] = []
         for model, pk, name, members in candidates:
             if not name:
                 self.report.add("fatal", "device.no-name",
-                                "Device に name がないので id を作れません。NetBox で名前を付けてください (ADR-0002 D6 の 5)",
+                                "Device に name がないので id を作れません。NetBox で名前を付けるか、"
+                                f"補足の netbox.device_names に {{target: {{model: dcim.device, pk: {pk}}}, name: ...}} と書いてください "
+                                "(ADR-0002 D6 の 5・ADR-0031 D7)",
                                 source=(model, pk))
                 continue
             base = ids.normalize(name)
+            supplied = model == "dcim.device" and pk in self.supplied_names
+            if supplied:
+                other = netbox_bases.get(base, supplied_bases.get(base))
+                if other is not None:
+                    self.report.add("fatal", "device.name-collision",
+                                    f"補足の名前 {name!r} から作る id {base!r} が、Device {other} の id と重なります。"
+                                    f"補足の名前を変えてください (補足の名前には -N を付けません。ADR-0031 D7)",
+                                    source=(model, pk))
+                    continue
+                supplied_bases[base] = pk
             if not ids.ID_PATTERN.match(base):
                 self.report.add("fatal", "id.invalid",
                                 f"名前 {name!r} から id を作れません (正規化すると {base!r})。"
@@ -211,6 +294,11 @@ class _Transformer:
             if node.folded_vc is not None and not self._fold_vc(node, name):
                 continue
             node.entry = self._node_entry(node, name)
+            if supplied:
+                self.report.add("transformed", "device.name-from-supplement",
+                                f"NetBox で名前のない Device {pk} に、補足の名前 {name!r} を与えました。"
+                                f"NetBox にも同じ名前を付けると、補足から外せます (ADR-0031 D7)",
+                                source=(model, pk), target=("layer1.nodes", node_id))
             for dev in members:
                 self.node_of_device[dev.id] = node
                 self._ref(node_id, "dcim.device", dev.id)

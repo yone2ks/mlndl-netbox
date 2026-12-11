@@ -6,7 +6,9 @@
 | code | 語 | いつ出るか | 根拠 |
 |---|---|---|---|
 | `netbox.version` | fatal | NetBox の版が 4.5 より前、または読めない | ADR-0031 D10 |
-| `device.no-name` | fatal | Device (か VirtualChassis) に名前がなく id を作れない | ADR-0002 D6 の 5 |
+| `device.no-name` | fatal | Device (か VirtualChassis) に名前がなく id を作れない。補足の `netbox.device_names` で名前を与えられる | ADR-0002 D6 の 5 |
+| `device.named-in-netbox` | fatal | `device_names` が、NetBox に名前のある Device を指す (上書きしない) | ADR-0031 D7 |
+| `device.name-collision` | fatal | `device_names` の名前から作る id が、ほかの機器の id と重なる (`-N` を付けない) | ADR-0031 D7 |
 | `id.invalid` | fatal | 名前を正規化しても id の文法を満たさない (数字で始まるなど) | ADR-0002 D6 の 5 |
 | `vc.no-master` | fatal | 畳む VC に master がない | ADR-0032 D5 |
 | `vc.member-mismatch` | fatal | 畳む VC のメンバーで Site か DeviceType が食い違う | ADR-0032 D5 |
@@ -17,6 +19,7 @@
 | `supplement.duplicate-id` | fatal | 補足の区画名の口で同じ id を 2 回書いた | ADR-0031 D7 |
 | `supplement.duplicate-target` | fatal | `netbox:` 区画で同じ対象に 2 つの値を書いた | ADR-0031 D7 |
 | `supplement.unknown-id` | fatal | 補足が、生成したトポロジーにない id を指す。候補を案内に並べる | ADR-0031 D9 |
+| `supplement.unknown-target` | fatal | `device_names` の target が IR にない Device を指す。名前のない Device の PK を案内に並べる | ADR-0031 D7 |
 | `topology.invalid` | fatal | 組み立てたトポロジーが mlndl のスキーマに合わない (補足の誤りか、アダプターの不具合) | — |
 | `interface.bridge` | dropped | `type: bridge` か `bridge` フィールドのある IF | ADR-0032 D1 |
 | `interface.breakout` | dropped | `type: channel`、または親の IF を持つ物理の IF (ブレークアウト) | ADR-0032 D2 #17 |
@@ -27,7 +30,10 @@
 | `link.incomplete` | dropped | 経路が途切れる、回線の向こう側が何にもつながらない | ADR-0032 D10 |
 | `link.peer-out-of-scope` | dropped | 相手の機器が範囲の外 | ADR-0031 D3 |
 | `link.peer-not-l1` | dropped | 相手の IF を L1 IF として写していない | ADR-0032 D10 |
+| `supplement.target-out-of-scope` | dropped | `device_names` の Device が範囲の外か、写さない印が付いている | ADR-0031 D7 |
+| `supplement.target-folded` | dropped | `device_names` の Device が、1 台に畳む VC のメンバー (`vc_unfold` に書けば使う) | ADR-0031 D7 |
 | `scope.excluded` | out_of_scope | 範囲の選び方に当たらない機器 | ADR-0031 D3 |
+| `device.patch-panel` | out_of_scope | IF がなく前面 / 背面のポートだけを持つ機器 (盤)。名前や role では決めない | ADR-0005 D3-2 |
 | `scope.skipped` | out_of_scope | 写さない印 (タグかカスタムフィールド) の付いた機器・IF | ADR-0031 D8 |
 | `interface.type` | out_of_scope | 無線・セルラー・スタックの IF | ADR-0032 D2 #18 |
 | `interface.mgmt-only` | out_of_scope | `mgmt_only` は写さない (IF は写す) | ADR-0032 D2 #14 |
@@ -40,4 +46,5 @@
 | `link.speed-mismatch` | transformed | 両端の速度が食い違うので小さいほうを書いた | ADR-0032 D10 |
 | `link.speed-from-port-speed` | transformed | IF の速度がないので回線の終端の `port_speed` を使った | ADR-0032 D10 |
 | `circuit.non-provider-box` | transformed | 回線の終端が Region / SiteGroup / Location なので、その名前で箱を作った | ADR-0032 D2 #37 |
+| `device.name-from-supplement` | transformed | 名前のない Device に `device_names` の名前を与えた | ADR-0031 D7 |
 | `supplement.replaced` | transformed | 生成したエントリを、補足の同じ id のエントリで丸ごと置き換えた | ADR-0031 D7 |

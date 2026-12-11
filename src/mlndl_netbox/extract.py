@@ -131,19 +131,26 @@ def _devices(fetch: Fetch, scope: Scope) -> dict[int, dict]:
 
 
 def _trace(fetch: Fetch, iface: dict) -> dict[str, Any]:
-    """trace の応答 ([[近い端], ケーブル, [遠い端]] の並び) を IR の CablePath に畳む"""
+    """trace の応答を IR の CablePath に畳む
+
+    応答は区間の並びで、1 つの区間は [近い端の一覧, ケーブル, 遠い端の一覧] (NetBox 4.7.7 で確かめた)。
+    最初の区間の近い端が始まりの IF、最後の区間の遠い端が終端。あいだの端は盤のポート (FrontPort /
+    RearPort) か回線の終端 (CircuitTermination)。盤は 1 つにつき 1 つの表記にし、前面のポートの名前を使う
+    """
     segments = fetch(f"dcim/interfaces/{iface['id']}/trace/")
-    via: list[str] = []
     cables: list[int] = []
     terms: list[int] = []
+    panels: list[tuple[str, str | None, str | None]] = []   # (盤の名前, 前面のポート, 背面のポート)
     last_far: list[dict] = []
-    for n, segment in enumerate(segments):
-        near, cable, far = segment
-        for obj in near or []:
-            _visit(obj, n == 0, via, terms)
+    for n, (near, cable, far) in enumerate(segments):
+        middle = ([] if n == 0 else list(near or []))
         if cable:
             cables.append(cable["id"])
         last_far = far or []
+        if n < len(segments) - 1:
+            middle += list(far or [])
+        for obj in middle:
+            _visit(obj, panels, terms)
     destinations = []
     for obj in last_far:
         model = model_of(obj)
@@ -152,12 +159,12 @@ def _trace(fetch: Fetch, iface: dict) -> dict[str, Any]:
                 terms.append(obj["id"])
             destinations.append({"model": model, "pk": obj["id"]})
         else:
-            _visit(obj, False, via, terms)
-    complete = len(destinations) == 1
+            _visit(obj, panels, terms)
+    via = [f"{name}:{front or rear}" for name, front, rear in panels]
     return {
         "origin": iface["id"],
         "destinations": destinations,
-        "complete": complete,
+        "complete": len(destinations) == 1,
         "split": len(last_far) > 1,
         "via": via,
         "cables": cables,
@@ -165,13 +172,18 @@ def _trace(fetch: Fetch, iface: dict) -> dict[str, Any]:
     }
 
 
-def _visit(obj: dict, is_origin: bool, via: list[str], terms: list[int]) -> None:
+def _visit(obj: dict, panels: list[tuple[str, str | None, str | None]], terms: list[int]) -> None:
     model = model_of(obj)
     if model in ("dcim.frontport", "dcim.rearport"):
-        device = (obj.get("device") or {}).get("name", "?")
-        label = f"{device}:{obj.get('name', obj['id'])}"
-        if not via or via[-1] != label:
-            via.append(label)
+        device = (obj.get("device") or {}).get("name") or "?"
+        port = str(obj.get("name", obj["id"]))
+        if panels and panels[-1][0] == device:
+            name, front, rear = panels[-1]
+            panels[-1] = (name, front or (port if model == "dcim.frontport" else None),
+                          rear or (port if model == "dcim.rearport" else None))
+        else:
+            panels.append((device, port if model == "dcim.frontport" else None,
+                           port if model == "dcim.rearport" else None))
     elif model == "circuits.circuittermination":
         terms.append(obj["id"])
 
@@ -207,6 +219,8 @@ def _device(d: dict) -> dict:
         "device_type": _id(d.get("device_type")),
         "virtual_chassis": _id(d.get("virtual_chassis")),
         "vc_position": d.get("vc_position"),
+        "front_port_count": d.get("front_port_count") or 0,
+        "rear_port_count": d.get("rear_port_count") or 0,
         "tags": [t["slug"] for t in d.get("tags") or []],
         "custom_fields": d.get("custom_fields") or {},
     }

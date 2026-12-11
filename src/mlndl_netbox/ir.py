@@ -52,6 +52,9 @@ class Device(_Base):
     device_type: int | None = None
     virtual_chassis: int | None = None
     vc_position: int | None = None
+    # 盤 (パッチパネル) を見分けるための数 (Device の front_port_count / rear_port_count)
+    front_port_count: int = 0
+    rear_port_count: int = 0
     tags: list[str] = []                         # タグの slug
     custom_fields: dict[str, object] = {}
 

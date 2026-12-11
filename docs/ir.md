@@ -15,7 +15,7 @@ NetBox から取り出したデータを、変換に要るフィールドだけ�
 | `netbox_version` | `/api/status/` の `netbox-version`。4.5 より前なら変換で止める |
 | `sites` / `regions` / `site_groups` / `locations` / `tenants` / `device_roles` / `platforms` / `device_types` | `{id, name, slug}` (DeviceType の `name` は `model`) |
 | `virtual_chassis` | `{id, name, master}` |
-| `devices` | `{id, name, role, site, tenant, platform, device_type, virtual_chassis, vc_position, tags, custom_fields}` |
+| `devices` | `{id, name, role, site, tenant, platform, device_type, virtual_chassis, vc_position, front_port_count, rear_port_count, tags, custom_fields}`。`front_port_count` / `rear_port_count` は盤を見分けるのに使う |
 | `interfaces` | `{id, device, name, type, enabled, lag, parent, bridge, speed, mgmt_only, mark_connected, cable, description, tags, custom_fields}` |
 | `cable_paths` | Interface から始まる経路を畳んだもの (下) |
 | `circuits` | `{id, cid, provider, commit_rate}` (`provider` は Provider の名前) |
@@ -40,7 +40,9 @@ NetBox から取り出したデータを、変換に要るフィールドだけ�
 
 - `destinations` の `model` は `dcim.interface`・`circuits.providernetwork`・`circuits.circuittermination` のどれか
 - 回線の向こう側が Region / SiteGroup / Location で終わるときは、その CircuitTermination を `destinations` に書く
-- `via` は通ったパッチパネルのポート (`<機器の名前>:<ポートの名前>`)。リンクの `description` に書くだけで、解釈しない
+- `via` は通ったパッチパネル (`<盤の名前>:<前面のポートの名前>`)。盤 1 つにつき 1 つ。リンクの `description` に書くだけで、解釈しない
+- trace の応答は区間の並びで、1 つの区間は `[近い端の一覧, ケーブル, 遠い端の一覧]` (NetBox 4.7.7 の demo.netbox.dev で確かめた)。
+  最初の区間の近い端が始まりの IF、最後の区間の遠い端が終端、あいだが盤のポートと回線の終端
 - 経路は両端から 1 本ずつ書いてよい。変換は 1 本のリンクにまとめる
 
 ## 実装 2 で足すもの

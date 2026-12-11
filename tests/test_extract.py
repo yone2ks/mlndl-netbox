@@ -62,3 +62,26 @@ def test_extract_folds_trace_through_patch_panel():
     }]
     assert ir["interfaces"][0]["type"] == "10gbase-x-sfpp"
     NetBoxIR.model_validate(ir)               # IR のスキーマに合う
+
+
+def test_trace_through_panels_and_circuit():
+    """demo.netbox.dev (4.7.7) の実物の応答の形: IF → 盤 → 回線 → 盤 → IF"""
+    from mlndl_netbox.extract import _trace
+
+    def port(kind, pk, device, name):
+        return {"id": pk, "url": f"{API}/dcim/{kind}/{pk}/", "name": name, "device": {"id": 1, "name": device}}
+
+    def term(pk, side):
+        return {"id": pk, "url": f"{API}/circuits/circuit-terminations/{pk}/", "term_side": side}
+
+    trace = [
+        [[_if(1018, "xe-0/0/0")], {"id": 104}, [port("front-ports", 1297, "PP:B117", "Port 1")]],
+        [[port("rear-ports", 1250, "PP:B117", "Rear Splice")], {"id": 89}, [term(38, "A")]],
+        [[term(39, "Z")], {"id": 90}, [port("rear-ports", 1253, "PP:MDF", "Rear Splice")]],
+        [[port("front-ports", 1441, "PP:MDF", "Port 1")], {"id": 116}, [_if(916, "xe-0/0/0", device=94)]],
+    ]
+    path = _trace(lambda url: trace, {"id": 1018})
+    assert path == {
+        "origin": 1018, "destinations": [{"model": "dcim.interface", "pk": 916}], "complete": True, "split": False,
+        "via": ["PP:B117:Port 1", "PP:MDF:Port 1"], "cables": [104, 89, 90, 116], "circuit_terminations": [38, 39],
+    }

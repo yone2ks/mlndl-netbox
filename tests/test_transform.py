@@ -6,6 +6,8 @@ from mlndl import validate_all
 
 from conftest import codes, run
 from mlndl_netbox.output import _prune
+from mlndl_netbox.report import Report
+from mlndl_netbox.supplement import merge_documents
 
 
 def _l1(topology):
@@ -267,3 +269,120 @@ def test_supplement_errors():
     doc = {"supplement_version": SUP, "netbox": {"subinterface_vlan_ids": [target, {**target, "vlan_id": 20}]}}
     assert merge_documents([("a", doc)], report) is None
     assert codes(report) == ["supplement.duplicate-target"]
+
+
+def test_patch_panel_device_is_not_written(ir):
+    ir["devices"].append({"id": 3, "name": "PP:B117", "role": 1, "site": 1, "front_port_count": 48, "rear_port_count": 1})
+    topo, report = run(ir)
+    assert [n["id"] for n in _l1(topo)["nodes"]] == ["leaf1", "leaf2"]
+    assert "device.patch-panel" in codes(report, "out_of_scope")
+
+
+# ── 補足で名前を与える (ADR-0031 D7 の device_names) ──────────────
+
+def _unnamed_ir(ir):
+    """名前のない Device 3 を足し、leaf1 とケーブルで結ぶ"""
+    ir["devices"].append({"id": 3, "name": None, "role": 1, "site": 1, "device_type": 1})
+    ir["interfaces"] += [
+        {"id": 12, "device": 1, "name": "Ethernet2", "type": "10gbase-x-sfpp", "speed": 10000000, "cable": 2},
+        {"id": 31, "device": 3, "name": "eth0", "type": "10gbase-x-sfpp", "speed": 10000000, "cable": 2},
+    ]
+    ir["cable_paths"] += [
+        {"origin": 12, "destinations": [{"model": "dcim.interface", "pk": 31}], "cables": [2]},
+        {"origin": 31, "destinations": [{"model": "dcim.interface", "pk": 12}], "cables": [2]},
+    ]
+    return ir
+
+
+def _names(*entries):
+    return {"supplement_version": SUP,
+            "netbox": {"device_names": [{"target": {"model": "dcim.device", "pk": pk}, "name": name}
+                                        for pk, name in entries]}}
+
+
+def test_unnamed_device_is_fatal_and_points_to_device_names(ir):
+    topo, report = run(_unnamed_ir(ir))
+    assert topo is None
+    item = next(i for i in report.items if i.code == "device.no-name")
+    assert "netbox.device_names" in item.message and "pk: 3" in item.message
+
+
+def test_device_names_gives_a_name(ir):
+    topo, report = run(_unnamed_ir(ir), supplement=_names((3, "App Server 1")))
+    l1 = _l1(topo)
+    node = next(n for n in l1["nodes"] if n["id"] == "app-server-1")
+    assert node["name"] == "App Server 1"                 # NetBox の name と同じ扱い。id は正規化して作る
+    assert "app-server-1-eth0" in [i["id"] for i in l1["interfaces"]]
+    assert "link-app-server-1-leaf1" in [lk["id"] for lk in l1["links"]]
+    assert "device.name-from-supplement" in codes(report, "transformed")
+    refs = topo.model_dump(mode="json")["meta"]["netbox"]["source_refs"]["app-server-1"]
+    assert refs == [{"model": "dcim.device", "pk": 3}]   # 名前は補足から、機器は NetBox から
+
+
+def test_device_names_collision_is_fatal(ir):
+    topo, report = run(_unnamed_ir(ir), supplement=_names((3, "LEAF1")))
+    assert topo is None
+    assert codes(report, "fatal") == ["device.name-collision"]
+    assert "id.suffixed" not in codes(report)            # 黙って -N を付けない
+
+
+def test_device_names_collision_between_supplied_names(ir):
+    ir = _unnamed_ir(ir)
+    ir["devices"].append({"id": 4, "name": None, "role": 1, "site": 1, "device_type": 1})
+    topo, report = run(ir, supplement=_names((3, "app"), (4, "APP")))
+    assert codes(report, "fatal") == ["device.name-collision"]
+
+
+def test_device_names_unknown_target_lists_unnamed(ir):
+    topo, report = run(_unnamed_ir(ir), supplement=_names((99, "x")))
+    assert topo is None
+    item = next(i for i in report.items if i.code == "supplement.unknown-target")
+    assert "[3]" in item.message
+    assert "device.no-name" not in codes(report)         # 補足の誤りで止め、重ねて出さない
+
+
+def test_device_names_does_not_override_netbox_name(ir):
+    topo, report = run(_unnamed_ir(ir), supplement=_names((3, "app"), (1, "other")))
+    assert codes(report, "fatal") == ["device.named-in-netbox"]
+
+
+def test_device_names_out_of_scope_is_dropped(ir):
+    ir = _unnamed_ir(ir)
+    ir["devices"][2]["tags"] = ["mlndl-skip"]
+    topo, report = run(ir, config={"skip_tag": "mlndl-skip"}, supplement=_names((3, "app")))
+    assert topo is not None
+    assert "supplement.target-out-of-scope" in codes(report, "dropped")
+
+
+def test_device_names_on_folded_vc_member_is_dropped(ir):
+    ir = _vc_ir(ir)
+    ir["devices"][1]["name"] = None
+    topo, report = run(ir, supplement=_names((2, "leaf2")))
+    assert [n["id"] for n in _l1(topo)["nodes"]] == ["stack-01"]
+    assert "supplement.target-folded" in codes(report, "dropped")
+
+
+def test_device_names_on_unfolded_vc_members(ir):
+    ir = _vc_ir(ir)
+    for dev in ir["devices"]:
+        dev["name"] = None
+    sup = _names((1, "mlag-a"), (2, "mlag-b"))
+    sup["netbox"]["vc_unfold"] = ["stack-01"]
+    topo, report = run(ir, supplement=sup)
+    l1 = _l1(topo)
+    assert [n["id"] for n in l1["nodes"]] == ["mlag-a", "mlag-b"]
+    assert [lk["id"] for lk in l1["links"]] == ["link-mlag-a-mlag-b"]
+
+
+def test_device_names_supplement_errors():
+    report = Report()
+    doc = {"supplement_version": SUP,
+           "netbox": {"device_names": [{"target": {"model": "dcim.virtualchassis", "pk": 5}, "name": "x"}]}}
+    assert merge_documents([("a", doc)], report) is None
+    assert codes(report) == ["supplement.invalid"]
+    report = Report()
+    assert merge_documents([("a", _names((3, "a"), (3, "b")))], report) is None
+    assert codes(report) == ["supplement.duplicate-target"]
+    report = Report()
+    assert merge_documents([("a", _names((3, "")))], report) is None
+    assert codes(report) == ["supplement.invalid"]

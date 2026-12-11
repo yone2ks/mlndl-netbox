@@ -12,7 +12,7 @@ NetBox のモデルを MLNDL の何に写すかは [ADR-0032](https://github.com
 
 - まだ写さない: VLAN・IF の mode・サブ IF・SVI・IP・VRF・FHRP・トンネル・L2VPN・VM (実装 2)、制御プレーン (実装 3。プラグインは読まない)
 - `type: virtual` の IF は、実装 2 までは `out_of_scope` の `interface.layer3-pending` として件数だけを報告する
-- 取り出し (`extract`) は、まだ NetBox 4.7 の実物で試していない。とくに trace の応答の形は ADR-0032 の「未確認のまま残るもの」に当たる。変換 (`build`) は IR の見本で試験している
+- 公開のデモ (demo.netbox.dev、NetBox 4.7.7) のキャンパスの 4 サイト (ncsu-065・117・118・128) で、取り出しから変換までを通した。盤と回線を越える 12 本のリンクが出て、mlndl の `validate --strict` を通る。そのデモには名前のない機器が 1 台あり、補足の `device_names` で名前を与えて通した
 
 ## 使い方
 
@@ -82,7 +82,11 @@ layer1:                     # mlndl と同じ区画名。エントリの id ご�
     - {id: es-server1, members: [{lag: lag-leaf1-bond1}, {lag: lag-leaf2-bond1}]}
 netbox:
   vc_unfold: ["dc1-mlag-pair"]   # 畳まない VC (MLAG のペアを VC に入れている現場)
+  device_names:                  # NetBox で名前のない Device に名前を与える
+    - {target: {model: dcim.device, pk: 106}, name: app-server-1}
 ```
+
+`device_names` の `name` は NetBox の Device の名前と同じ扱いで、id は正規化して作る。NetBox に名前のある Device には使えず、名前から作る id がほかの機器と重なれば止まる (`-N` は付けない)。区画名の口は id で指すので、名前のない機器はまず `device_names` で id を作る。
 
 `netbox.svi_bindings` と `netbox.subinterface_vlan_ids` は読めるが、使うのは実装 2 から。
 
@@ -91,6 +95,7 @@ netbox:
 - **id**: 機器は Device (VC なら VirtualChassis) の名前、L1 IF は `<機器の id>-<IF の名前>`、LAG は `lag-<機器の id>-<LAG の名前>`、L1 リンクは `link-<両端の機器の id を辞書順に>`。正規化は ADR-0002 D6 の 4 に加えて、英小文字と数字以外の並びを `-` にする (`GigabitEthernet1/0/1` → `gigabitethernet1-0-1`)。重なれば、機器は (モデル, PK) の順、ほかは PK の順に `-2`・`-3` …
 - **事業者網の箱のポート**: `name` は相手の拠点の `labels.site` (ADR-0017 の書き方)。同じ箱に同じ拠点から 2 本目があれば `<site>-2`。id は `<箱の id>-<name>`
 - **リンクの description**: `via <盤>:<ポート> -> ...` と `circuit <cid> (<事業者>, commit <帯域>)` を `; ` でつなぐ。書式はアダプターが決め、下流は読み取らない (ADR-0017 D4)
+- **盤**: IF を 1 つも持たず、前面 / 背面のポートを持つ機器は盤とみなし、機器として書かない (`out_of_scope` の `device.patch-panel`。ADR-0005 D3-2)。名前や role では決めない
 - **source_refs**: 畳んだ VC は ADR-0031 D6 の例どおりメンバーの Device だけを並べる。L1 リンクは通ったケーブルと回線、箱は Provider Network (か Region など)、箱のポートは向こう側の CircuitTermination
 - **REST**: ADR-0031 D2 は pynetbox を例に挙げているが、依存を増やさないため標準ライブラリで REST を読む。ページングは `next` をたどる。v2 トークン (`nbt_` で始まる) は `Bearer`、それ以外は `Token`
 
