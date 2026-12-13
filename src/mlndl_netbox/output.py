@@ -12,7 +12,7 @@ from mlndl import MLNDLTopology
 
 
 def dump_topology(topology: MLNDLTopology) -> str:
-    data = topology.model_dump(mode="json", exclude_none=True, by_alias=True)
+    data = topology.model_dump(mode="json", exclude_none=True, exclude_unset=True, by_alias=True)
     return yaml.safe_dump(_prune(data), allow_unicode=True, sort_keys=False, width=1000)
 
 

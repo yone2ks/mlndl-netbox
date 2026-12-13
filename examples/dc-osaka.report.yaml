@@ -1,0 +1,161 @@
+schema: mlndl-netbox-report/1
+summary:
+  fatal: 0
+  dropped: 5
+  out_of_scope: 1
+  transformed: 14
+  inferred: 0
+items:
+- severity: dropped
+  code: ip.secondary
+  source:
+    model: ipam.ipaddress
+    pk: 5015
+  message: 'IF ''Vlan200'' の 2 つ目以降の IPv4 192.0.2.9/24 は書きません。mlndl の ip は 1 つです (ADR-0011 D5・ADR-0032 D2 #29)'
+- severity: dropped
+  code: ip.secondary
+  source:
+    model: ipam.ipaddress
+    pk: 5016
+  message: 'IF ''Loopback0'' の 2 つ目以降の IPv4 10.0.100.1/32 は書きません。mlndl の ip は 1 つです。role: anycast なので、VTEP の共有アドレスなら補足の layer2.vteps の address に書いてください (ADR-0011 D5・ADR-0032 D2 #29)'
+- severity: dropped
+  code: ip.secondary
+  source:
+    model: ipam.ipaddress
+    pk: 5017
+  message: 'IF ''Loopback0'' の 2 つ目以降の IPv4 10.0.100.1/32 は書きません。mlndl の ip は 1 つです。role: anycast なので、VTEP の共有アドレスなら補足の layer2.vteps の address に書いてください (ADR-0011 D5・ADR-0032 D2 #29)'
+- severity: dropped
+  code: vlan.tagged-all
+  source:
+    model: dcim.interface
+    pk: 2204
+  message: 'IF ''Ethernet3'' の mode ''tagged-all'' は写しません。展開する VLAN が決まりません (ADR-0032 D2 #24)'
+- severity: dropped
+  code: vrf.rd-format
+  source:
+    model: ipam.vrf
+    pk: 2
+  message: VRF 'mgmt' の RD 'mgmt-rd' は ASN:NN でも IP:NN でもないので書きません
+- severity: transformed
+  code: anycast.gateway
+  source:
+    model: ipam.ipaddress
+    pk: 5009
+  target:
+    entity: layer3.interfaces
+    id: leaf1-vlan100
+  message: 'role: anycast の 172.16.100.1 を anycast gateway に写しました (ADR-0032 D7)'
+- severity: transformed
+  code: anycast.gateway
+  source:
+    model: ipam.ipaddress
+    pk: 5009
+  target:
+    entity: layer3.interfaces
+    id: leaf2-vlan100
+  message: 'role: anycast の 172.16.100.1 を anycast gateway に写しました (ADR-0032 D7)'
+- severity: transformed
+  code: fhrp.vip-split
+  source:
+    model: ipam.fhrpgroup
+    pk: 1
+  target:
+    entity: layer3.interfaces
+    id: leaf1-vlan200
+  message: IPv4 と IPv6 の VIP を、別の gateway_redundancy のエントリに分けました (ADR-0032 D7)
+- severity: transformed
+  code: fhrp.vip-split
+  source:
+    model: ipam.fhrpgroup
+    pk: 1
+  target:
+    entity: layer3.interfaces
+    id: leaf2-vlan200
+  message: IPv4 と IPv6 の VIP を、別の gateway_redundancy のエントリに分けました (ADR-0032 D7)
+- severity: transformed
+  code: fhrp.vrrp-version
+  source:
+    model: ipam.fhrpgroup
+    pk: 1
+  target:
+    entity: layer3.interfaces
+    id: leaf1-vlan200
+  message: FHRP の vrrp3 を vrrp に写しました。VRRP の版は書きません (ADR-0032 D7)
+- severity: transformed
+  code: fhrp.vrrp-version
+  source:
+    model: ipam.fhrpgroup
+    pk: 1
+  target:
+    entity: layer3.interfaces
+    id: leaf2-vlan200
+  message: FHRP の vrrp3 を vrrp に写しました。VRRP の版は書きません (ADR-0032 D7)
+- severity: transformed
+  code: subinterface.vlan-id-from-untagged
+  source:
+    model: dcim.interface
+    pk: 3003
+  target:
+    entity: layer2.subinterfaces
+    id: subif-border1-ethernet5-300
+  message: サブ IF 'Ethernet5.300' のタグの番号 300 を untagged_vlan から取りました (ADR-0032 D6)
+- severity: transformed
+  code: supplement.replaced
+  target:
+    entity: layer2.vxlans
+    id: vni-10100
+  message: layer2.vxlans の 'vni-10100' を補足のエントリで丸ごと置き換えました (ADR-0031 D7)
+- severity: transformed
+  code: svi.bound-by-supplement
+  source:
+    model: dcim.interface
+    pk: 2099
+  target:
+    entity: layer3.interfaces
+    id: leaf1-vlan100
+  message: IF 'Vlan100' を、補足の netbox.svi_bindings で VLAN 'vlan-100-osaka-dc-prod' の SVI にしました (ADR-0031 D7)
+- severity: transformed
+  code: svi.bound-by-supplement
+  source:
+    model: dcim.interface
+    pk: 2101
+  target:
+    entity: layer3.interfaces
+    id: leaf1-vlan200
+  message: IF 'Vlan200' を、補足の netbox.svi_bindings で VLAN 'vlan-200' の SVI にしました (ADR-0031 D7)
+- severity: transformed
+  code: svi.bound-by-supplement
+  source:
+    model: dcim.interface
+    pk: 2201
+  target:
+    entity: layer3.interfaces
+    id: leaf2-vlan200
+  message: IF 'Vlan200' を、補足の netbox.svi_bindings で VLAN 'vlan-200' の SVI にしました (ADR-0031 D7)
+- severity: transformed
+  code: svi.bound-by-supplement
+  source:
+    model: dcim.interface
+    pk: 2203
+  target:
+    entity: layer3.interfaces
+    id: leaf2-vlan100
+  message: IF 'Vlan100' を、補足の netbox.svi_bindings で VLAN 'vlan-100-osaka-dc-prod' の SVI にしました (ADR-0031 D7)
+- severity: transformed
+  code: vlan.id-suffixed
+  source:
+    model: ipam.vlan
+    pk: 100
+  target:
+    entity: layer2.vlans
+    id: vlan-100-osaka-dc-prod
+  message: 範囲の中に vid 100 の VLAN が 2 つあるので、id を 'vlan-100-osaka-dc-prod' にしました (ADR-0032 D4)
+- severity: transformed
+  code: vlan.id-suffixed
+  source:
+    model: ipam.vlan
+    pk: 101
+  target:
+    entity: layer2.vlans
+    id: vlan-100-osaka-dc-dmz
+  message: 範囲の中に vid 100 の VLAN が 2 つあるので、id を 'vlan-100-osaka-dc-dmz' にしました (ADR-0032 D4)

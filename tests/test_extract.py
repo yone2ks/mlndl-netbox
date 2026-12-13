@@ -85,3 +85,59 @@ def test_trace_through_panels_and_circuit():
         "origin": 1018, "destinations": [{"model": "dcim.interface", "pk": 916}], "complete": True, "split": False,
         "via": ["PP:B117:Port 1", "PP:MDF:Port 1"], "cables": [104, 89, 90, 116], "circuit_terminations": [38, 39],
     }
+
+
+def test_extract_layer23():
+    """L2 / L3 と VM の取り出し: REST の入れ子の形 ({id}・{value}) を IR の形に直す"""
+    device = {"id": 1, "name": "leaf1", "role": {"id": 1}, "site": {"id": 1}, "tenant": None, "platform": None,
+              "device_type": {"id": 1}, "virtual_chassis": None, "vc_position": None, "tags": [], "custom_fields": {}}
+    svi = {"id": 18, "device": {"id": 1}, "name": "Vlan100", "type": {"value": "virtual"}, "enabled": True,
+           "lag": None, "parent": None, "bridge": None, "speed": None, "mgmt_only": False, "mark_connected": False,
+           "cable": None, "description": "", "tags": [], "custom_fields": {}, "mode": None,
+           "untagged_vlan": None, "tagged_vlans": [], "vrf": {"id": 3}, "mtu": None}
+    port = {**svi, "id": 12, "name": "Ethernet2", "type": {"value": "10gbase-x-sfpp"}, "vrf": None,
+            "mode": {"value": "tagged", "label": "Tagged"}, "untagged_vlan": {"id": 200},
+            "tagged_vlans": [{"id": 100}]}
+    ip = {"id": 5, "address": "192.0.2.1/24", "vrf": {"id": 3}, "role": {"value": "anycast"},
+          "assigned_object_type": "dcim.interface", "assigned_object_id": 18}
+    vip = {"id": 6, "address": "192.0.2.254/24", "vrf": None, "role": None,
+           "assigned_object_type": "ipam.fhrpgroup", "assigned_object_id": 1}
+    vm = {"id": 1, "name": "web-01", "cluster": {"id": 1}, "device": {"id": 1}, "role": None, "site": {"id": 1},
+          "tenant": None, "platform": None, "tags": [], "custom_fields": {}}
+    responses = {
+        "status/": {"netbox-version": "4.7.7"},
+        "dcim/devices/?site=tokyo-dc&limit=1000": _page([device]),
+        "dcim/interfaces/?device_id=1&limit=1000": _page([port, svi]),
+        "virtualization/virtual-machines/?device_id=1&limit=1000": _page([vm]),
+        "virtualization/interfaces/?virtual_machine_id=1&limit=1000": _page(
+            [{"id": 1, "virtual_machine": {"id": 1}, "name": "eth0", "enabled": True, "vrf": None, "mode": None,
+              "untagged_vlan": None, "tagged_vlans": [], "description": "", "tags": [], "custom_fields": {}}]),
+        "ipam/ip-addresses/?interface_id=12&interface_id=18&limit=1000": _page([ip]),
+        "ipam/fhrp-group-assignments/?interface_type=dcim.interface&interface_id=12&interface_id=18&limit=1000": _page(
+            [{"id": 1, "group": {"id": 1}, "interface_type": "dcim.interface", "interface_id": 18, "priority": 110}]),
+        "ipam/fhrp-groups/?id=1&limit=1000": _page([{"id": 1, "protocol": "vrrp3", "group_id": 10, "name": "gw"}]),
+        "ipam/ip-addresses/?fhrpgroup_id=1&limit=1000": _page([vip]),
+        "ipam/vlans/?site_id=1&limit=1000": _page([{"id": 100, "vid": 100, "name": "app", "group": {"id": 1},
+                                                    "site": {"id": 1}, "description": ""}]),
+        "ipam/vlans/?id=200&limit=1000": _page([{"id": 200, "vid": 200, "name": "", "group": None, "site": None}]),
+        "ipam/vlan-groups/?id=1&limit=1000": _page([{"id": 1, "name": "prod", "slug": "prod", "scope_type": "dcim.site",
+                                                     "scope_id": 1, "scope": {"id": 1, "slug": "tokyo-dc"}}]),
+        "ipam/vrfs/?id=3&limit=1000": _page([{"id": 3, "name": "tenant-a", "rd": "65001:1",
+                                              "import_targets": [{"name": "65001:1"}], "export_targets": []}]),
+        "virtualization/clusters/?id=1&limit=1000": _page([{"id": 1, "name": "Tokyo Cluster"}]),
+    }
+
+    def fetch(url: str):
+        return responses.get(url, _page([]))
+
+    ir = extract(fetch, Scope(sites=["tokyo-dc"]))
+    model = NetBoxIR.model_validate(ir)
+    port_ir = next(i for i in model.interfaces if i.id == 12)
+    assert (port_ir.mode, port_ir.untagged_vlan, port_ir.tagged_vlans) == ("tagged", 200, [100])
+    assert [v.id for v in model.vlans] == [100, 200]
+    assert model.vlan_groups[0].scope_slug == "tokyo-dc"
+    assert [(i.id, i.role) for i in model.ip_addresses] == [(5, "anycast"), (6, None)]
+    assert model.fhrp_groups[0].protocol == "vrrp3" and model.fhrp_group_assignments[0].interface_id == 18
+    assert model.vrfs[0].import_targets == ["65001:1"]
+    assert model.virtual_machines[0].device == 1 and model.clusters[0].name == "Tokyo Cluster"
+    assert model.vm_interfaces[0].name == "eth0"

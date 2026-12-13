@@ -3,8 +3,8 @@
 - 版は `mlndl-netbox-ir/1`。フィールドを足すだけなら /1 のまま、破壊的に変えたら /2
 - NetBox の REST の応答を、変換に要るフィールドだけに絞った形。参照は NetBox の PK (int)
 - ケーブルの経路は取り出しのときに畳み、cable_paths に書く。変換の本体は経路を計算しない
-- 実装 1 は L1 (Device・Site・Interface・Cable・LAG・VC・Circuit) のフィールドだけを持つ。
-  L2 / L3 のフィールドは実装 2 で足す (加算なので /1 のまま)
+- 実装 1 で L1 (Device・Site・Interface・Cable・LAG・VC・Circuit)、実装 2 で L2 / L3 (VLAN・IF の mode・
+  IP・VRF・FHRP・L2VPN・トンネル・VM) のフィールドを足した (加算なので /1 のまま)
 
 フィールドの意味は docs/ir.md。
 """
@@ -75,6 +75,126 @@ class Interface(_Base):
     description: str = ""
     tags: list[str] = []
     custom_fields: dict[str, object] = {}
+    # 実装 2 (L2 / L3)
+    mode: str | None = None                      # access / tagged / tagged-all / q-in-q
+    untagged_vlan: int | None = None             # ipam.vlan の PK
+    tagged_vlans: list[int] = []
+    vrf: int | None = None                       # ipam.vrf の PK
+    mtu: int | None = None                       # トンネル IF の mtu にだけ使う
+
+
+class VLANGroup(_Base):
+    id: int
+    name: str
+    slug: str
+    scope_type: str | None = None                # dcim.site・dcim.sitegroup・dcim.region・dcim.location・dcim.rack・virtualization.cluster など
+    scope_id: int | None = None
+    scope_slug: str | None = None                # scope の slug (Rack と Cluster は name を正規化して入れる)
+
+
+class VLAN(_Base):
+    id: int
+    vid: int
+    name: str = ""
+    group: int | None = None
+    site: int | None = None
+    description: str = ""
+
+
+class VRF(_Base):
+    id: int
+    name: str
+    rd: str | None = None
+    import_targets: list[str] = []               # RouteTarget の name
+    export_targets: list[str] = []
+    description: str = ""
+
+
+class IPAddress(_Base):
+    id: int
+    address: str                                 # CIDR (10.0.0.1/24)
+    vrf: int | None = None
+    role: str | None = None                      # loopback / secondary / anycast / vip / vrrp / hsrp / glbp / carp
+    # 付いている先。dcim.interface・virtualization.vminterface・ipam.fhrpgroup のどれか
+    assigned_object_type: str | None = None
+    assigned_object_id: int | None = None
+
+
+class FHRPGroup(_Base):
+    id: int
+    protocol: str                                # vrrp2 / vrrp3 / hsrp / glbp / carp / clusterxl / other
+    group_id: int
+    name: str = ""
+
+
+class FHRPGroupAssignment(_Base):
+    id: int
+    group: int
+    interface_type: str                          # dcim.interface か virtualization.vminterface
+    interface_id: int
+    priority: int | None = None
+
+
+class L2VPN(_Base):
+    id: int
+    name: str
+    type: str                                    # vxlan / vxlan-evpn / vpls / ...
+    identifier: int | None = None
+
+
+class L2VPNTermination(_Base):
+    id: int
+    l2vpn: int
+    assigned_object_type: str                    # ipam.vlan・dcim.interface・virtualization.vminterface
+    assigned_object_id: int
+
+
+class Tunnel(_Base):
+    id: int
+    name: str
+    encapsulation: str                           # gre / ip-ip / ipsec-tunnel / ipsec-transport / wireguard / ...
+    description: str = ""
+
+
+class TunnelTermination(_Base):
+    id: int
+    tunnel: int
+    role: str = "peer"                           # peer / hub / spoke
+    termination_type: str                        # dcim.interface か virtualization.vminterface
+    termination_id: int
+    outside_ip: int | None = None                # ipam.ipaddress の PK
+
+
+class Cluster(_Base):
+    id: int
+    name: str                                    # Cluster は slug を持たない
+
+
+class VirtualMachine(_Base):
+    id: int
+    name: str                                    # NetBox で必須
+    cluster: int | None = None
+    device: int | None = None                    # 載るホストの Device の PK
+    role: int | None = None
+    site: int | None = None
+    tenant: int | None = None
+    platform: int | None = None
+    tags: list[str] = []
+    custom_fields: dict[str, object] = {}
+
+
+class VMInterface(_Base):
+    id: int
+    virtual_machine: int
+    name: str
+    enabled: bool = True
+    vrf: int | None = None
+    mode: str | None = None
+    untagged_vlan: int | None = None
+    tagged_vlans: list[int] = []
+    description: str = ""
+    tags: list[str] = []
+    custom_fields: dict[str, object] = {}
 
 
 class Endpoint(_Base):
@@ -141,5 +261,19 @@ class NetBoxIR(_Base):
     circuits: list[Circuit] = []
     circuit_terminations: list[CircuitTermination] = []
     provider_networks: list[ProviderNetwork] = []
+    # 実装 2 (L2 / L3)
+    vlan_groups: list[VLANGroup] = []
+    vlans: list[VLAN] = []
+    vrfs: list[VRF] = []
+    ip_addresses: list[IPAddress] = []
+    fhrp_groups: list[FHRPGroup] = []
+    fhrp_group_assignments: list[FHRPGroupAssignment] = []
+    l2vpns: list[L2VPN] = []
+    l2vpn_terminations: list[L2VPNTermination] = []
+    tunnels: list[Tunnel] = []
+    tunnel_terminations: list[TunnelTermination] = []
+    clusters: list[Cluster] = []
+    virtual_machines: list[VirtualMachine] = []
+    vm_interfaces: list[VMInterface] = []
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)

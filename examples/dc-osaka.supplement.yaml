@@ -1,0 +1,15 @@
+# examples/dc-osaka.ir.json に重ねる補足 (ADR-0031 D7)
+supplement_version: "mlndl-netbox-supplement/1"
+
+netbox:
+  svi_bindings:                       # NetBox のコアに SVI と VLAN の結び付きはない
+    - {target: {model: dcim.interface, pk: 2099}, vlan: vlan-100-osaka-dc-prod}   # leaf1 Vlan100
+    - {target: {model: dcim.interface, pk: 2203}, vlan: vlan-100-osaka-dc-prod}   # leaf2 Vlan100
+    - {target: {model: dcim.interface, pk: 2101}, vlan: vlan-200}                 # leaf1 Vlan200
+    - {target: {model: dcim.interface, pk: 2201}, vlan: vlan-200}                 # leaf2 Vlan200
+
+layer2:
+  vteps:                              # VTEP は NetBox にない
+    - {id: vtep-leaf1-leaf2, sources: [leaf1-loopback0, leaf2-loopback0], address: 10.0.100.1/32}
+  vxlans:                             # NetBox の L2VPN から作った vni-10100 を、vteps 付きで置き換える
+    - {id: vni-10100, type: l2vni, vni: 10100, vlans: [vlan-100-osaka-dc-prod], vteps: [vtep-leaf1-leaf2]}

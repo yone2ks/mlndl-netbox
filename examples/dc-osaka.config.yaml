@@ -1,0 +1,5 @@
+# examples/dc-osaka.ir.json を変換するときの設定 (L2 / L3 と VM の見本)
+scope:
+  sites: [osaka-dc]
+meta:
+  name: netbox-osaka-dc

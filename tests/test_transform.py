@@ -139,7 +139,7 @@ def test_interface_kinds(ir):
     names = [i["name"] for i in _l1(topo)["interfaces"]]
     assert names == ["Ethernet1", "Ethernet1"]
     assert sorted(codes(report, "dropped")) == ["interface.breakout", "interface.bridge"]
-    assert sorted(codes(report, "out_of_scope")) == ["interface.layer3-pending", "interface.type"]
+    assert sorted(codes(report, "out_of_scope")) == ["interface.type", "interface.virtual-no-ip"]
 
 
 # ── ケーブル (ADR-0032 D10) ───────────────────────────────

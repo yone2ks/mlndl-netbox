@@ -3,6 +3,7 @@
 transform は純粋関数。NetBox の API を読まず、ファイルも書かない。入力が同じなら出力も報告も同じ (D4・D9)。
 
 実装 1 の範囲 (L1): Device・Site・Interface・Cable・LAG・Virtual Chassis・Circuit。
+実装 2 の範囲 (L2 / L3 と VM) は layer23.py。
 写像の規則は ADR-0032 (informative)。規則を変えたら ADR-0032 を直す。
 """
 
@@ -19,6 +20,7 @@ from pydantic import ValidationError
 from . import ids
 from .config import AdapterConfig
 from .ir import CablePath, Device, Interface, NetBoxIR
+from .layer23 import Layer23Mixin
 from .report import Report
 from .speed import format_kbps, kbps_to_link_speed
 from .supplement import Supplement
@@ -63,7 +65,7 @@ def transform(
     return topology, report
 
 
-class _Transformer:
+class _Transformer(Layer23Mixin):
     def __init__(self, ir: NetBoxIR, supplement: Supplement, config: AdapterConfig, report: Report) -> None:
         self.ir = ir
         self.sup = supplement
@@ -101,6 +103,7 @@ class _Transformer:
         self.box_ports: list[dict] = []
         self.stack_pairs: dict[tuple[int, int], CablePath] = {}
         self.supplied_names: dict[int, str] = {}  # 補足の netbox.device_names で名前を与えた Device の PK → 名前
+        self._init_l23()
 
     # ── 全体の流れ ─────────────────────────────────────────────
 
@@ -117,8 +120,15 @@ class _Transformer:
         if self.report.has_fatal:
             return None
         self._build_links()
+        self._build_vms()
+        if self.report.has_fatal:
+            return None
+        self._build_layer23()
+        if self.report.has_fatal:
+            return None
         data = self._assemble(nodes)
         self._apply_supplement(data)
+        self._after_supplement_l23(data)
         if self.report.has_fatal:
             return None
         return self._finish(data)
@@ -380,7 +390,9 @@ class _Transformer:
             if kind is None:
                 continue
             name = renames.get(iface.id, iface.name)
-            if kind == "lag":
+            if kind == "virtual":
+                self.virtual_ifaces[iface.id] = name
+            elif kind == "lag":
                 if iface.lag is not None:
                     self.report.add("fatal", "lag.nested",
                                     f"LAG {iface.name!r} が別の LAG のメンバーです。mlndl の LAG の members は L1 IF だけです (ADR-0032 D2 #9)",
@@ -404,7 +416,7 @@ class _Transformer:
                     self.report.add("out_of_scope", "interface.mgmt-only",
                                     "mgmt_only は写しません。管理のリンクは補足で link_role: management と書けます (ADR-0032 D2 #14)",
                                     source=source)
-            if iface.id in renames:
+            if iface.id in renames and kind != "virtual":
                 self.report.add("transformed", "vc.member-rename",
                                 f"VC を畳んだので、メンバーどうしで同じ名前の IF {iface.name!r} を {name!r} にしました (ADR-0032 D5)",
                                 source=source, target=("layer1.lags" if kind == "lag" else "layer1.interfaces",
@@ -412,7 +424,7 @@ class _Transformer:
         self._fill_lag_members()
 
     def _classify(self, iface: Interface) -> str | None:
-        """'l1' / 'lag' / None (写さない。報告は済ませる)"""
+        """'l1' / 'lag' / 'virtual' / None (写さない。報告は済ませる)"""
         source = ("dcim.interface", iface.id)
         t = iface.type
         if t == "lag":
@@ -423,11 +435,7 @@ class _Transformer:
                             source=source)
             return None
         if t == "virtual":
-            # サブ IF・ループバック・SVI・トンネルの端は L3 で写す (実装 2)
-            self.report.add("out_of_scope", "interface.layer3-pending",
-                            f"IF {iface.name!r} (type: virtual) は L1 に写しません。L3 の写像はまだ実装していません",
-                            source=source)
-            return None
+            return "virtual"            # サブ IF・ループバック・SVI・トンネルの端。L2 / L3 で写す (layer23.py)
         if t == "channel" or (iface.parent is not None and t != "virtual"):
             self.report.add("dropped", "interface.breakout",
                             f"IF {iface.name!r} はブレークアウト (親の IF を持つ物理の IF) です。ブレークアウトは先送りしました (ADR-0032 D2 #17)",
@@ -703,16 +711,22 @@ class _Transformer:
 
     def _assemble(self, nodes: list[_Node]) -> dict[str, Any]:
         layer1 = {
-            "nodes": [n.entry for n in nodes] + [b.entry for b in self.boxes.values()],
-            "interfaces": list(self.if_entries.values()) + self.box_ports,
+            "nodes": [n.entry for n in nodes] + [b.entry for b in self.boxes.values()] + self.vm_nodes,
+            "interfaces": list(self.if_entries.values()) + self.box_ports + list(self.vm_if_entries.values()),
             "links": self.link_entries,
             "lags": list(self.lag_entries.values()),
         }
         meta: dict[str, Any] = {}
         if self.config.meta.name:
             meta["name"] = self.config.meta.name
-        meta["network_types"] = ["l1-physical"]
-        return {"ndl_version": LANGUAGE_VERSION, "meta": meta, "layer1": layer1}
+        sections = self._layer23_sections()
+        types = ["l1-physical"]
+        if any(sections["layer2"].values()):
+            types.append("l2-network")
+        if any(sections["layer3"].values()):
+            types.append("l3-unicast")
+        meta["network_types"] = types
+        return {"ndl_version": LANGUAGE_VERSION, "meta": meta, "layer1": layer1, **sections}
 
     def _apply_supplement(self, data: dict[str, Any]) -> None:
         for path, items in sorted(self.sup.entries.items()):

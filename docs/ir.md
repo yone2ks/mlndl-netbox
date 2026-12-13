@@ -16,11 +16,24 @@ NetBox から取り出したデータを、変換に要るフィールドだけ�
 | `sites` / `regions` / `site_groups` / `locations` / `tenants` / `device_roles` / `platforms` / `device_types` | `{id, name, slug}` (DeviceType の `name` は `model`) |
 | `virtual_chassis` | `{id, name, master}` |
 | `devices` | `{id, name, role, site, tenant, platform, device_type, virtual_chassis, vc_position, front_port_count, rear_port_count, tags, custom_fields}`。`front_port_count` / `rear_port_count` は盤を見分けるのに使う |
-| `interfaces` | `{id, device, name, type, enabled, lag, parent, bridge, speed, mgmt_only, mark_connected, cable, description, tags, custom_fields}` |
+| `interfaces` | `{id, device, name, type, enabled, lag, parent, bridge, speed, mgmt_only, mark_connected, cable, description, tags, custom_fields, mode, untagged_vlan, tagged_vlans, vrf, mtu}`。`mode` は `access` / `tagged` / `tagged-all` / `q-in-q` |
 | `cable_paths` | Interface から始まる経路を畳んだもの (下) |
 | `circuits` | `{id, cid, provider, commit_rate}` (`provider` は Provider の名前) |
 | `circuit_terminations` | `{id, circuit, term_side, termination_type, termination_id, port_speed}` |
 | `provider_networks` | `{id, name}` |
+| `vlan_groups` | `{id, name, slug, scope_type, scope_id, scope_slug}`。`scope_slug` は VLAN の id の接尾辞に使う (Rack など slug を持たないものは名前) |
+| `vlans` | `{id, vid, name, group, site, description}` |
+| `vrfs` | `{id, name, rd, import_targets, export_targets, description}`。RT は値の文字列 |
+| `ip_addresses` | `{id, address, vrf, role, assigned_object_type, assigned_object_id}`。`assigned_object_type` は `dcim.interface` / `virtualization.vminterface` / `ipam.fhrpgroup` |
+| `fhrp_groups` | `{id, protocol, group_id, name}` |
+| `fhrp_group_assignments` | `{id, group, interface_type, interface_id, priority}` |
+| `l2vpns` | `{id, name, type, identifier}` |
+| `l2vpn_terminations` | `{id, l2vpn, assigned_object_type, assigned_object_id}` |
+| `tunnels` | `{id, name, encapsulation, description}` |
+| `tunnel_terminations` | `{id, tunnel, role, termination_type, termination_id, outside_ip}` |
+| `clusters` | `{id, name}` |
+| `virtual_machines` | `{id, name, cluster, device, role, site, tenant, platform, tags, custom_fields}` |
+| `vm_interfaces` | `{id, virtual_machine, name, enabled, vrf, mode, untagged_vlan, tagged_vlans, description, tags, custom_fields}` |
 
 ## `cable_paths`
 
@@ -45,6 +58,9 @@ NetBox から取り出したデータを、変換に要るフィールドだけ�
   最初の区間の近い端が始まりの IF、最後の区間の遠い端が終端、あいだが盤のポートと回線の終端
 - 経路は両端から 1 本ずつ書いてよい。変換は 1 本のリンクにまとめる
 
-## 実装 2 で足すもの
+## L2 / L3 と VM の取り出し
 
-VLAN・IF の mode・IP・VRF・FHRP・トンネル・L2VPN・VM のフィールド。足しても `/1` のまま。
+実装 2 で足した (`/1` のまま)。範囲の機器の IF から IP・FHRP の割り当て・トンネルの終端・L2VPN の終端を引き、そこから参照される VLAN・VRF・VLAN Group・FHRP グループ・Cluster を id で引く。
+VLAN は範囲のサイトのものも引く。VM は範囲の機器に載るもの・範囲のサイトのものと、`scope` のタグ・Tenant・名前に当たるものを引く。
+
+**実物の NetBox ではまだ確かめていない** (手で書いた IR と偽の応答だけで試験した)。フィルタの名前 (`fhrpgroup_id` など) と応答の形は、デモで確かめてから直す。
